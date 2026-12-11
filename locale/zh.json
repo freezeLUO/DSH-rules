@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "规则",
+    "description": "添加对所有工作区生效的用户规则，以及存放在 .dsh/rules 的工作区规则。已启用的规则会写入 Agent 的系统提示词，修改后下一次模型请求即生效，无需编辑 AGENTS.md。可以在「设置 → 规则」中管理，也可以直接让 Agent 调用 rule_list、rule_save、rule_delete。规则不会覆盖系统指令或用户的直接指令；只有在 Web GUI 运行时才提供设置页。"
+  }
+}

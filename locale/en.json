@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Rules",
+    "description": "Adds user rules that apply in every workspace and workspace rules stored in .dsh/rules. Enabled rules are appended to each agent's system prompt, so a change takes effect on the next model step without editing AGENTS.md. Manage them in Settings → Rules, or ask the agent to call rule_list, rule_save, and rule_delete. A rule never overrides system, developer, or direct user instructions, and the settings page is only available where the Web GUI runs."
+  }
+}
