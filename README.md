@@ -16,6 +16,19 @@ next request without restarting the session.
 When both scopes define a conflicting rule, the workspace rule wins. No rule
 overrides system, developer, or direct user instructions.
 
+## Screenshots
+
+**Settings → Rules**, with one user rule and one workspace rule:
+
+![Rules settings page](docs/screenshots/settings-light.png)
+
+<details>
+<summary>Dark theme</summary>
+
+![Rules settings page in dark theme](docs/screenshots/settings-dark.png)
+
+</details>
+
 ## Install
 
 This package is a DeepSeek Harness bundle, installed from its directory rather
@@ -99,6 +112,8 @@ MIT
 
 同一作用域内冲突时工作区规则优先；规则不会覆盖系统指令或用户的直接指令。与内置的
 `AGENTS.md` 加载互不影响。
+
+**界面**：见上方截图（设置 → 规则），亮色与暗色主题都已适配。
 
 **安装**：克隆本仓库后，在 DeepSeek Harness 的「插件 → 添加插件」中选择该目录即可
 （本地目录安装，`git pull` 后重启生效）。
