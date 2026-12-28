@@ -4,6 +4,8 @@ User-level and workspace-level rules for [DeepSeek Harness](https://github.com/d
 
 [中文说明](#中文说明)
 
+Requires DeepSeek Harness 0.4 (`engines.dsh: ^0.4.0-rc.1`; tested with 0.4.0-rc.1).
+
 A rule is a short instruction the agent must follow. Enabled rules are added to
 the agent's system prompt before every model step, so a change applies to the
 next request without restarting the session.
@@ -31,14 +33,17 @@ overrides system, developer, or direct user instructions.
 
 ## Install
 
-This package is a DeepSeek Harness bundle, installed from its directory rather
-than published to a registry:
+This package is a DeepSeek Harness bundle. It is not published to a registry;
+install it from GitHub or from a local checkout:
 
-1. Clone this repository anywhere on the machine.
-2. In DeepSeek Harness open **Plugins → Add plugin** and choose that directory.
-3. Open **Settings → Rules** to manage rules, or ask the agent to add one.
+1. In DeepSeek Harness open **Plugins → Add plugin** and install
+   `github:freezeLUO/DSH-rules`, or choose a local clone of this repository.
+2. Open **Settings → Rules** to manage rules, or ask the agent to add one.
 
-The bundle is a local link, so `git pull` plus a restart picks up changes.
+A local-directory install is a link, so `git pull` plus a plugin reload or
+restart picks up changes. A GitHub install is managed by the Plugins page; to
+move to a newer release, remove it there and add `github:freezeLUO/DSH-rules`
+again.
 
 ## Manage rules
 
@@ -74,9 +79,10 @@ The rule id is the file name without `.md`; renaming the file changes the id.
 
 ## Development
 
-- `index.js` — Host half: rule storage, the `systemPrompt` section registered
-  per agent, the `rule_list`/`rule_save`/`rule_delete` tools, and the
-  owner-only `POST /api/dsh-rules` endpoint used by the settings page.
+- `index.js` — Host half: rule storage, the global `systemPrompt` section whose
+  text resolves the active session's workspace, the
+  `rule_list`/`rule_save`/`rule_delete` tools, and the owner-only
+  `POST /api/dsh-rules` endpoint used by the settings page.
 - `client.js` — browser half: the **Rules** settings page. Plain JavaScript,
   no build step.
 - Host changes need a restart (or a profile reload); client changes need a page
@@ -91,7 +97,9 @@ The rule id is the file name without `.md`; renaming the file changes the id.
 - The settings page needs the Web GUI host; other fronts still get the tools
   and the prompt section.
 - Only `*.md` and `*.markdown` files directly inside the rules directory of the
-  workspace root are read.
+  workspace root are read. In DSH 0.4 a workspace owns an environment that may
+  list several directories; workspace rules use the environment's main
+  directory (its first directory).
 
 ## License
 
@@ -105,6 +113,8 @@ MIT
 只对所在工作区生效，已启用的规则会在每次模型请求前写入 Agent 的系统提示词，改完下
 一次请求即生效。
 
+需要 DeepSeek Harness 0.4（`engines.dsh` 为 `^0.4.0-rc.1`，已在 0.4.0-rc.1 上验证）。
+
 | 作用域 | 存放位置 | 生效范围 |
 |---|---|---|
 | 用户规则 | `~/.dsh/rules/*.md` | 所有工作区 |
@@ -115,8 +125,10 @@ MIT
 
 **界面**：见上方截图（设置 → 规则），亮色与暗色主题都已适配。
 
-**安装**：克隆本仓库后，在 DeepSeek Harness 的「插件 → 添加插件」中选择该目录即可
-（本地目录安装，`git pull` 后重启生效）。
+**安装**：在 DeepSeek Harness 的「插件 → 添加插件」中安装
+`github:freezeLUO/DSH-rules`，或选择本地克隆的仓库目录。本地目录安装是链接，
+`git pull` 后重载插件或重启即可生效；GitHub 安装由插件页管理，升级时在插件页移除后重新
+添加 `github:freezeLUO/DSH-rules`。
 
 **使用**：
 
@@ -128,4 +140,5 @@ MIT
 正文即规则内容；文件名（去掉 `.md`）就是规则 id。
 
 **限制**：单个文件上限 64 KiB，注入段落上限 12000 字符；只读取工作区根目录下
-`.dsh/rules` 中的 `*.md` / `*.markdown`；设置页需要 Web GUI 宿主。
+`.dsh/rules` 中的 `*.md` / `*.markdown`。DSH 0.4 中一个工作区拥有一个可包含多个
+目录的环境，工作区规则使用该环境的主目录（第一个目录）。设置页需要 Web GUI 宿主。

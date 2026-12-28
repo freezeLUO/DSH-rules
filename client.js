@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({
     /** Settings section id inside the settings panel. */
     const SECTION_ID = 'rules'
     /** Host endpoint that serves this package's rules operations. */
-    const ENDPOINT = 'api/dsh-rules'
+    const ENDPOINT = '/api/dsh-rules'
     /** Local-storage key remembering the last workspace the page edited. */
     const REMEMBERED_WORKSPACE = 'dsh-rules:workspace'
 

@@ -15,7 +15,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 export const name = 'dsh-rules'
-export const inject = ['agents', 'tools', 'systemPrompt']
+export const inject = ['tools', 'systemPrompt']
 
 /** Stable prompt-section name owned by this plugin. */
 const SECTION_NAME = 'rules:user-and-workspace'
@@ -51,6 +51,23 @@ function dshHome() {
  */
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/**
+ * Read the main directory of one workspace. DSH 0.4 stores directories on the
+ * workspace's default environment; older releases stored them as `path`.
+ * @param registry - workspace registry.
+ * @param workspace - workspace record.
+ * @returns the absolute workspace directory, or undefined when unavailable.
+ */
+function workspaceDirectoryOf(registry, workspace) {
+  try {
+    const directory = registry?.environments?.mainDirectory?.(workspace.defaultEnvironmentId)
+    if (typeof directory === 'string' && directory !== '') return path.resolve(directory)
+  } catch {}
+  const legacy = workspace?.path
+  if (typeof legacy === 'string' && legacy !== '') return path.resolve(legacy)
+  return undefined
 }
 
 /**
@@ -320,8 +337,6 @@ export function apply(ctx) {
   })()
   /** Stat/content cache shared by the prompt provider, the tools and the route. */
   const ruleCache = new Map()
-  /** Per-agent prompt fibers, keyed by agent. */
-  const promptFibers = new Map()
 
   /** @returns every workspace this profile knows about, most recently used first. */
   const listWorkspaces = () => {
@@ -330,10 +345,12 @@ export function apply(ctx) {
       const registry = ctx.get('workspaceRegistry')
       if (registry !== undefined) {
         for (const workspace of registry.list()) {
+          const directory = workspaceDirectoryOf(registry, workspace)
+          if (directory === undefined) continue
           result.push({
             id: String(workspace.id),
             title: workspace.title,
-            path: workspace.path,
+            path: directory,
             updatedAt: String(workspace.updatedAt ?? ''),
           })
         }
@@ -516,26 +533,43 @@ export function apply(ctx) {
     }
   }
 
-  /** @returns the workspace path that applies to one live agent. */
-  const workspaceForAgent = (agent) => {
-    let directory
+  /**
+   * Resolve the workspace path that applies to one live session.
+   * @param session - live session, optionally attached to a workspace.
+   * @returns the workspace directory for prompt text and tool calls.
+   */
+  const workspaceForSession = (session) => {
+    if (session === undefined) return defaultWorkspacePath()
     try {
-      const workingDirectory = ctx.get('workingDirectory')
-      if (workingDirectory !== undefined && agent !== undefined) {
-        directory = workingDirectory.get(agent.session)
+      const registry = ctx.get('workspaceRegistry')
+      if (registry !== undefined && typeof registry.resolveBySession === 'function') {
+        const workspace = registry.resolveBySession(session.id)
+        if (workspace !== undefined) {
+          const directory = workspaceDirectoryOf(registry, workspace)
+          if (directory !== undefined) return directory
+        }
       }
     } catch {}
-    if (typeof directory !== 'string' || directory === '') return defaultWorkspacePath()
-    return resolveWorkspacePath(directory)
+    try {
+      const workingDirectory = ctx.get('workingDirectory')
+      if (workingDirectory !== undefined) {
+        const directory = workingDirectory.get(session)
+        if (typeof directory === 'string' && directory !== '') return resolveWorkspacePath(directory)
+      }
+    } catch {}
+    return defaultWorkspacePath()
   }
 
+  /** @returns the workspace path that applies to one live agent. */
+  const workspaceForAgent = (agent) => workspaceForSession(agent?.session)
+
   /**
-   * Build the system-prompt text for one agent.
-   * @param agent - the agent whose workspace selects workspace rules.
+   * Build the system-prompt text for one session.
+   * @param session - the session whose workspace selects workspace rules.
    * @returns the section text.
    */
-  const promptTextFor = (agent) => {
-    const workspacePath = workspaceForAgent(agent)
+  const promptTextFor = (session) => {
+    const workspacePath = workspaceForSession(session)
     return renderPromptText(
       readScope('user', undefined),
       readScope('workspace', workspacePath),
@@ -544,51 +578,20 @@ export function apply(ctx) {
   }
 
   /**
-   * Register the rules section on one agent's scope.
-   * @param agent - the agent to contribute to.
+   * Register one global prompt section whose text resolves the workspace of
+   * the session being assembled. DSH 0.4 passes the live session and agent to
+   * section callbacks, so each agent sees only the rules that apply to it.
    */
-  const installPrompt = (agent) => {
-    if (promptFibers.has(agent)) return
-    try {
-      const fiber = agent.ctx.inject(['systemPrompt'], (scope) => {
-        scope.systemPrompt.section({
-          name: SECTION_NAME,
-          order: SECTION_ORDER,
-          interpolate: false,
-          text: () => promptTextFor(agent),
-        })
-      })
-      promptFibers.set(agent, fiber)
-    } catch (error) {
-      logger.warn(`cannot install the rules section: ${error instanceof Error ? error.message : String(error)}`)
-    }
-  }
+  ctx.effect(() => ctx.systemPrompt.section({
+    name: SECTION_NAME,
+    order: SECTION_ORDER,
+    interpolate: false,
+    text: context => promptTextFor(context?.agent?.session ?? context?.session),
+  }), 'dsh-rules: prompt section')
 
-  /**
-   * Remove one agent's rules section.
-   * @param agent - the disposed agent.
-   */
-  const disposePrompt = (agent) => {
-    const fiber = promptFibers.get(agent)
-    if (fiber === undefined) return
-    promptFibers.delete(agent)
-    void Promise.resolve(fiber.dispose()).catch((error) => {
-      logger.warn(`cannot remove the rules section: ${error instanceof Error ? error.message : String(error)}`)
-    })
-  }
-
-  for (const agent of ctx.agents.list()) installPrompt(agent)
-  ctx.on('agent/created', ({ agent }) => {
-    installPrompt(agent)
-  })
-  ctx.on('agent/disposed', ({ agent }) => {
-    disposePrompt(agent)
-  })
   ctx.effect(() => () => {
-    for (const agent of [...promptFibers.keys()]) disposePrompt(agent)
-    promptFibers.clear()
     ruleCache.clear()
-  }, 'dsh-rules: prompt sections')
+  }, 'dsh-rules: rule cache')
 
   // ------------------------------------------------------------------------- //
   // Agent tools                                                               //
@@ -761,12 +764,9 @@ export function apply(ctx) {
     }
   }
 
-  try {
-    const connection = ctx.get('connection')
-    if (connection === undefined) {
-      logger.info('no web connection in this composition; the settings page stays unavailable')
-    } else {
-      ctx.effect(() => connection.fetch.register({
+  ctx.inject(['connection'], (connectionCtx) => {
+    try {
+      connectionCtx.effect(() => connectionCtx.connection.fetch.register({
         path: ROUTE_PATH,
         methods: ['POST'],
         requestBody: 'buffered',
@@ -788,8 +788,8 @@ export function apply(ctx) {
           }
         },
       }), 'dsh-rules: settings endpoint')
+    } catch (error) {
+      logger.warn(`cannot register the settings endpoint: ${error instanceof Error ? error.message : String(error)}`)
     }
-  } catch (error) {
-    logger.warn(`cannot register the settings endpoint: ${error instanceof Error ? error.message : String(error)}`)
-  }
+  })
 }

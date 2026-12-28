@@ -1,10 +1,16 @@
 {
   "name": "@local/dsh-rules",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "User-level and workspace-level rules for DeepSeek Harness agents.",
   "license": "MIT",
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
   "repository": {
     "type": "git",
     "url": "git@github.com:freezeLUO/DSH-rules.git"
@@ -12,6 +18,7 @@
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
